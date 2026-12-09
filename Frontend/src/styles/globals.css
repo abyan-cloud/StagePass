@@ -2,14 +2,16 @@
 
 :root {
   color-scheme: light;
-  --cream: #fff9f6;
+  --cream: #fff9f5;
   --paper: #ffffff;
-  --ink: #241d1a;
-  --muted: #88766d;
-  --line: #efe4dd;
-  --coral: #fb6937;
-  --burnt: #b9410a;
-  --olive: #65704f;
+  --ink: #30272b;
+  --muted: #8b7b80;
+  --line: #eadde0;
+  --rose: #efa8b8;
+  --blush: #f7dce2;
+  --coral: #c76580;
+  --burnt: #30272b;
+  --olive: #8b7b80;
   --background: var(--cream);
   --foreground: var(--ink);
 }
@@ -20,11 +22,13 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-rose: var(--rose);
+  --color-blush: var(--blush);
   --color-coral: var(--coral);
   --color-burnt: var(--burnt);
   --color-olive: var(--olive);
   --font-sans: Arial, Helvetica, sans-serif;
-  --font-display: Arial, Helvetica, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
 }
 
 * {
@@ -43,8 +47,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+h1,
+h2,
+h3 {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
 ::selection {
-  background: #f7c0ad;
+  background: var(--blush);
   color: var(--ink);
 }
 
@@ -69,7 +79,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid rgba(243, 105, 54, 0.48);
+  outline: 3px solid rgba(199, 101, 128, 0.55);
   outline-offset: 3px;
 }
 

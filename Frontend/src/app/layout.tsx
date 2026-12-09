@@ -8,12 +8,12 @@ export const metadata: Metadata = {
     template: "%s | StagePass",
   },
   description:
-    "Temukan tiket konser dan festival musik resmi di StagePass.",
+    "Temukan jadwal, lokasi, dan informasi tiket konser serta festival musik di StagePass.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className="h-full antialiased">
+    <html lang="id" className="h-full antialiased" data-scroll-behavior="smooth">
       <body className="min-h-full">{children}</body>
     </html>
   );

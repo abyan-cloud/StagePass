@@ -1,12 +1,15 @@
+ "use client";
+
 import { Icon } from "@/components/icon";
 import { GlobalSearch } from "@/components/global-search";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import styles from "./site-navigation.module.css";
 
 const primaryLinks = [
   { label: "Beranda", href: "/" },
   { label: "Jelajahi", href: "/explore" },
-  { label: "Festival & Arena", href: "/explore#events" },
+  { label: "Festival & Arena", href: "/explore?category=Festival#events" },
   { label: "Tiket Saya", href: "/dashboard#tickets" },
 ];
 
@@ -15,7 +18,7 @@ const mobileLinks = [
   { label: "Jelajahi", href: "/explore", icon: "compass" as const },
   { label: "Tiket", href: "/dashboard#tickets", icon: "ticket" as const },
   { label: "Aktivitas", href: "/dashboard#activity", icon: "activity" as const },
-  { label: "Profil", href: "/auth/login", icon: "user" as const },
+  { label: "Profil", href: "/dashboard", icon: "user" as const },
 ];
 
 function BrandMark() {
@@ -31,21 +34,15 @@ export function SiteNavigation({
 }: {
   section?: "home" | "explore" | "dashboard" | "auth";
 }) {
+  const pathname = usePathname();
+
   function isCurrentLink(href: string) {
     const path = href.split("?")[0].split("#")[0];
-    if (path === "/explore" && href.includes("#")) {
-      return false;
-    }
-    if (path === "/dashboard" && href.endsWith("#activity")) {
-      return false;
-    }
-    if (path === "/auth/login") {
-      return section === "auth";
-    }
-    if (path === "/") {
-      return section === "home";
-    }
-    return section === path.slice(1);
+    if (path === "/") return pathname === "/";
+    if (path === "/explore") return pathname === "/explore" && section === "explore";
+    if (path === "/dashboard") return pathname === "/dashboard";
+    if (path === "/auth/login") return pathname.startsWith("/auth");
+    return false;
   }
 
   return (
@@ -74,7 +71,6 @@ export function SiteNavigation({
             <GlobalSearch />
             <button aria-label="Notifikasi" className={styles.iconButton} type="button">
               <Icon name="bell" />
-              <i />
             </button>
             <Link aria-label="Profil" className={styles.avatar} href="/auth/login">
               <Icon name="user" />
@@ -91,7 +87,6 @@ export function SiteNavigation({
             <GlobalSearch mobile />
             <button aria-label="Notifikasi" className={styles.mobileIcon} type="button">
               <Icon name="bell" />
-              <i />
             </button>
             <Link aria-label="Profil" className={styles.mobileProfile} href="/auth/login">
               <Icon name="user" />

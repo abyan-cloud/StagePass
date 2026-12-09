@@ -5,7 +5,7 @@ export const pool = mysql.createPool({
   ...env.mysql,
   waitForConnections: true,
   connectionLimit: env.mysql.connectionLimit,
-  queueLimit: 0,
+  queueLimit: env.mysql.queueLimit,
   connectTimeout: 10000,
   charset: "utf8mb4",
   timezone: "Z",

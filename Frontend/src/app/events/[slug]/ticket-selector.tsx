@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { ApiError, ApiTicketCategory, getEvent } from "@/lib/api";
 import { formatRupiah } from "@/lib/events";
@@ -16,14 +16,32 @@ function isOnSale(category: ApiTicketCategory) {
   return startsAt <= now && endsAt >= now;
 }
 
-export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle: string }) {
+export function TicketSelector({
+  slug,
+  eventTitle,
+  bookingAvailable = true,
+}: {
+  slug: string;
+  eventTitle: string;
+  bookingAvailable?: boolean;
+}) {
   const router = useRouter();
   const [categories, setCategories] = useState<ApiTicketCategory[]>([]);
   const [quantities, setQuantities] = useState<Quantities>({});
-  const [state, setState] = useState<"loading" | "ready" | "empty" | "error">("loading");
-  const [message, setMessage] = useState("");
+  const quantitiesRef = useRef<Quantities>({});
+  const [maxOrderQuantity, setMaxOrderQuantity] = useState(0);
+  const [paymentUnavailable, setPaymentUnavailable] = useState(false);
+  const [state, setState] = useState<"loading" | "ready" | "empty" | "error">(
+    bookingAvailable ? "loading" : "error",
+  );
+  const [message, setMessage] = useState(
+    bookingAvailable ? "" : "Pemesanan online memerlukan koneksi API yang aktif.",
+  );
 
   useEffect(() => {
+    if (!bookingAvailable) {
+      return;
+    }
     let active = true;
     getEvent(slug)
       .then(({ event }) => {
@@ -31,6 +49,14 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
           return;
         }
         setCategories(event.ticketCategories ?? []);
+        const orderLimit = Number(event.max_order_quantity);
+        if (!Number.isSafeInteger(orderLimit) || orderLimit <= 0) {
+          setMessage("Batas pembelian tiket belum dapat dimuat. Coba muat ulang halaman.");
+          setState("error");
+          return;
+        }
+        setMaxOrderQuantity(orderLimit);
+        setPaymentUnavailable(event.payment_available !== true);
         setState(event.ticketCategories?.length ? "ready" : "empty");
       })
       .catch((error: unknown) => {
@@ -48,7 +74,7 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [bookingAvailable, slug]);
 
   const selected = useMemo(
     () => categories
@@ -58,26 +84,42 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
   );
   const totalQuantity = selected.reduce((sum, item) => sum + item.quantity, 0);
   const totalPrice = selected.reduce((sum, item) => sum + Number(item.category.price) * item.quantity, 0);
+  const excessQuantity = Math.max(0, totalQuantity - maxOrderQuantity);
+  const totalLimitMessage = excessQuantity > 0
+    ? `Kamu memilih ${totalQuantity} tiket. Maksimal ${maxOrderQuantity} tiket per pesanan. Kurangi ${excessQuantity} tiket untuk melanjutkan.`
+    : "";
 
   function changeQuantity(category: ApiTicketCategory, nextQuantity: number) {
     const categoryId = String(category.id);
     const available = Number(category.available_quantity);
-    const limit = Math.min(Number(category.max_per_order), available);
-    const currentQuantity = quantities[categoryId] ?? 0;
-    if (nextQuantity > 0 && currentQuantity === 0 && selected.length >= 5) {
-      setMessage("Maksimal 5 kategori tiket dalam satu pesanan.");
+    const categoryMaximum = Number(category.max_per_order);
+    const limit = Math.min(categoryMaximum, available, maxOrderQuantity);
+    const currentQuantities = quantitiesRef.current;
+    const currentQuantity = currentQuantities[categoryId] ?? 0;
+    const currentTotal = Object.values(currentQuantities).reduce((sum, quantity) => sum + quantity, 0);
+    if (nextQuantity < 0 || (nextQuantity > currentQuantity && nextQuantity > limit)) {
       return;
     }
-    if (nextQuantity < 0 || nextQuantity > limit) {
+    if (
+      nextQuantity > currentQuantity &&
+      currentTotal - currentQuantity + nextQuantity > maxOrderQuantity
+    ) {
+      setMessage(`Maksimal ${maxOrderQuantity} tiket per pesanan, termasuk gabungan semua kategori.`);
       return;
     }
     setMessage("");
-    setQuantities((current) => ({ ...current, [categoryId]: nextQuantity }));
+    const nextQuantities = { ...currentQuantities, [categoryId]: nextQuantity };
+    quantitiesRef.current = nextQuantities;
+    setQuantities(nextQuantities);
   }
 
   function continueToCheckout() {
     if (selected.length === 0 || selected.some(({ quantity }) => !Number.isInteger(quantity) || quantity < 1)) {
       setMessage("Pilih sedikitnya satu tiket dengan jumlah yang valid.");
+      return;
+    }
+    if (totalQuantity > maxOrderQuantity) {
+      setMessage(totalLimitMessage);
       return;
     }
 
@@ -98,9 +140,16 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
         <span><Icon name="shield" /></span>
       </div>
       <p className={styles.ticketNote}>
-        Pilih satu atau beberapa kategori untuk {eventTitle}. Harga dan ketersediaan mengikuti data backend.
+        {state === "ready"
+          ? `Pilih tiket untuk ${eventTitle}. Maksimal ${maxOrderQuantity} tiket per pesanan, termasuk semua kategori.`
+          : `Pilih tiket untuk ${eventTitle}.`}
       </p>
 
+      {state === "ready" && paymentUnavailable && (
+        <p className={styles.ticketMessage} role="status">
+          Status Sandbox: belum dikonfigurasi. Pembayaran sementara belum tersedia.
+        </p>
+      )}
       {state === "loading" && <p className={styles.ticketMessage} role="status">Memuat kategori tiket...</p>}
       {state === "error" && <p className={styles.ticketMessage} role="alert">{message}</p>}
       {state === "empty" && <p className={styles.ticketMessage} role="status">Belum ada kategori tiket aktif untuk acara ini.</p>}
@@ -109,7 +158,8 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
         <div className={styles.ticketTiers}>
           {categories.map((category) => {
             const available = Number(category.available_quantity);
-            const limit = Math.min(Number(category.max_per_order), available);
+            const categoryMaximum = Number(category.max_per_order);
+            const limit = Math.min(categoryMaximum, available, maxOrderQuantity);
             const onSale = isOnSale(category);
             const quantity = quantities[String(category.id)] ?? 0;
             const soldOut = available <= 0 || !onSale;
@@ -136,13 +186,17 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
                     <output aria-label={`Jumlah ${category.name}`}>{quantity}</output>
                     <button
                       aria-label={`Tambah ${category.name}`}
-                      disabled={soldOut || quantity >= limit || (quantity === 0 && selected.length >= 5)}
+                      disabled={soldOut || quantity >= limit || totalQuantity >= maxOrderQuantity}
                       onClick={() => changeQuantity(category, quantity + 1)}
                       type="button"
                     >+</button>
                   </div>
                 </div>
-                <p className={styles.limitNote}>Minimum 1 · Maksimal {limit} per kategori</p>
+                <p className={styles.limitNote}>
+                  {categoryMaximum < maxOrderQuantity
+                    ? `Batas kategori: ${Math.min(categoryMaximum, available)} tiket`
+                    : `Batas keseluruhan: ${maxOrderQuantity} tiket`}
+                </p>
               </article>
             );
           })}
@@ -159,16 +213,22 @@ export function TicketSelector({ slug, eventTitle }: { slug: string; eventTitle:
             </div>
           ))}
           <div className={styles.summaryTotal}>
-            <span>{totalQuantity} tiket</span>
+            <span>{totalQuantity} / {maxOrderQuantity} tiket maksimum</span>
             <strong>{formatRupiah(totalPrice)}</strong>
           </div>
         </div>
       )}
 
-      {message && state === "ready" && <p className={styles.ticketMessage} role="alert">{message}</p>}
+      {(totalLimitMessage || message) && state === "ready" && (
+        <p className={styles.ticketMessage} role="alert">{totalLimitMessage || message}</p>
+      )}
       <button
         className={styles.checkoutButton}
-        disabled={state !== "ready" || selected.length === 0}
+        disabled={
+          state !== "ready" ||
+          selected.length === 0 ||
+          totalQuantity > maxOrderQuantity
+        }
         onClick={continueToCheckout}
         type="button"
       >

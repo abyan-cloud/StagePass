@@ -9,10 +9,15 @@
   align-items: center;
   gap: 6px;
   padding: 0 7px;
-  border: 1px solid #eee6e0;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: white;
-  color: #b9410a;
+  background: var(--paper);
+  color: var(--burnt);
+}
+
+.form:focus-within {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 3px rgba(199, 101, 128, 0.16);
 }
 
 .desktopSearch .form {
@@ -32,20 +37,20 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #4a3b34;
+  color: var(--ink);
   font-size: 8px;
 }
 
 .form input::placeholder {
-  color: #95867e;
+  color: var(--muted);
 }
 
 .form kbd {
   flex: 0 0 auto;
   padding: 2px 4px;
   border-radius: 4px;
-  background: #f4efeb;
-  color: #83756f;
+  background: var(--blush);
+  color: var(--muted);
   font-size: 7px;
 }
 
@@ -60,7 +65,7 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #8d7e76;
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -69,10 +74,16 @@
   line-height: 1;
 }
 
+.clearButton:hover,
+.submitButton:hover {
+  background: var(--blush);
+  color: var(--coral);
+}
+
 .submitButton svg {
   width: 13px;
   height: 13px;
-  color: #b9410a;
+  color: var(--burnt);
 }
 
 .suggestions {
@@ -81,12 +92,14 @@
   right: 0;
   z-index: 60;
   width: min(360px, calc(100vw - 28px));
+  max-height: min(420px, calc(100dvh - 120px));
   overflow: hidden;
+  overflow-y: auto;
   padding: 6px;
-  border: 1px solid #eee2da;
+  border: 1px solid var(--line);
   border-radius: 13px;
-  background: #fffdfa;
-  box-shadow: 0 14px 35px rgba(62, 39, 27, 0.16);
+  background: var(--paper);
+  box-shadow: 0 10px 24px rgba(48, 39, 43, 0.1);
 }
 
 .suggestion {
@@ -95,14 +108,16 @@
   gap: 4px;
   padding: 10px;
   border-radius: 9px;
-  color: #392b24;
+  color: var(--ink);
   text-decoration: none;
 }
 
 .suggestion:hover,
-.suggestion:focus-visible {
-  outline: 0;
-  background: #fff1e9;
+.suggestion:focus-visible,
+.suggestion[data-active="true"] {
+  outline: 2px solid rgba(199, 101, 128, 0.45);
+  outline-offset: -2px;
+  background: var(--blush);
 }
 
 .suggestion strong {
@@ -113,7 +128,7 @@
 .suggestion small,
 .searchMessage {
   overflow: hidden;
-  color: #89786e;
+  color: var(--muted);
   font-size: 8px;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -138,7 +153,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #493a34;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -155,16 +170,16 @@
   z-index: 70;
   width: min(380px, calc(100vw - 28px));
   padding: 9px;
-  border: 1px solid #eee2da;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: white;
-  box-shadow: 0 14px 35px rgba(62, 39, 27, 0.16);
+  background: var(--paper);
+  box-shadow: 0 10px 24px rgba(48, 39, 43, 0.1);
 }
 
 .mobilePanel .form {
   height: 42px;
   border-radius: 10px;
-  background: #fffdfa;
+  background: var(--cream);
 }
 
 .mobilePanel .form input {
@@ -178,6 +193,7 @@
 .mobilePanel .suggestions {
   position: static;
   width: 100%;
+  max-height: min(420px, calc(100dvh - 210px));
   margin-top: 7px;
   border: 0;
   box-shadow: none;
@@ -196,5 +212,76 @@
 @media (max-width: 1100px) and (min-width: 821px) {
   .desktopSearch .form {
     width: 145px;
+  }
+}
+
+@media (min-width: 901px) {
+  .desktopSearch .form {
+    width: 210px;
+    height: 38px;
+    gap: 8px;
+    padding: 0 11px;
+  }
+
+  .form input {
+    font-size: 11px;
+  }
+
+  .form > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .form kbd {
+    padding: 3px 5px;
+    font-size: 9px;
+  }
+
+  .suggestions {
+    top: calc(100% + 10px);
+  }
+
+  .suggestion {
+    padding: 11px;
+  }
+
+  .suggestion strong {
+    font-size: 12px;
+  }
+
+  .suggestion span,
+  .suggestion small,
+  .searchMessage {
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  .mobileToggle {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+
+  .mobileToggle svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .mobilePanel {
+    position: fixed;
+    top: 64px;
+    right: 14px;
+    left: 14px;
+    width: auto;
+    padding: 8px;
+    border-radius: 14px;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1080px) {
+  .desktopSearch .form {
+    width: 184px;
   }
 }

@@ -1,4 +1,5 @@
 import { HttpError } from "../utils/http-error.js";
+import { MAX_TICKETS_PER_ORDER } from "../config/order-policy.js";
 
 function requireObject(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -81,15 +82,40 @@ export function parseReservation(value) {
     return { ticketCategoryId: categoryId, quantity };
   });
 
+  const totalQuantity = items.reduce((total, item) => total + item.quantity, 0);
+  if (totalQuantity > MAX_TICKETS_PER_ORDER) {
+    throw new HttpError(
+      400,
+      `Maksimal ${MAX_TICKETS_PER_ORDER} tiket per pesanan, termasuk gabungan semua kategori.`,
+      "ORDER_LIMIT_EXCEEDED",
+    );
+  }
+
   return { items };
+}
+
+export function parseIdempotencyKey(value) {
+  if (value === undefined || value === null || value === "") {
+    throw new HttpError(400, "Idempotency key is required", "INVALID_IDEMPOTENCY_KEY");
+  }
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{16,100}$/.test(value)) {
+    throw new HttpError(400, "Idempotency key is invalid", "INVALID_IDEMPOTENCY_KEY");
+  }
+  return value;
 }
 
 export function parseCheckIn(value) {
   const body = requireObject(value);
-  if (typeof body.token !== "string" || body.token.length < 20 || body.token.length > 200) {
-    throw new HttpError(400, "A valid ticket token is required", "INVALID_TICKET_TOKEN");
+  if (
+    typeof body.ticketCode === "string" &&
+    /^SP-[a-f0-9]{14}$/i.test(body.ticketCode.trim())
+  ) {
+    return { identifier: body.ticketCode.trim().toUpperCase() };
   }
-  return { token: body.token };
+  if (typeof body.token === "string" && body.token.length >= 20 && body.token.length <= 200) {
+    return { identifier: body.token };
+  }
+  throw new HttpError(400, "A valid ticket token is required", "INVALID_TICKET_TOKEN");
 }
 
 export function parseRefundRequest(value) {
@@ -104,9 +130,45 @@ export function parseRefundRequest(value) {
   return { reason };
 }
 
+export function parseRefundId(value) {
+  if (typeof value !== "string" || !/^[1-9]\d{0,19}$/.test(value)) {
+    throw new HttpError(400, "Refund ID is invalid", "INVALID_REFUND_ID");
+  }
+  return value;
+}
+
+export function parseRefundDecision(value) {
+  const body = requireObject(value);
+  if (!["APPROVED", "REJECTED", "COMPLETED"].includes(body.status)) {
+    throw new HttpError(400, "Refund status is invalid", "INVALID_REFUND_STATUS");
+  }
+  return { status: body.status };
+}
+
 export function parseOrderId(value) {
   if (typeof value !== "string" || !/^[1-9]\d{0,19}$/.test(value)) {
     throw new HttpError(400, "Order ID is invalid", "INVALID_ORDER_ID");
   }
   return value;
+}
+
+const simulatedPaymentMethods = new Set([
+  "BANK_TRANSFER_BCA",
+  "BANK_TRANSFER_MANDIRI",
+  "BANK_TRANSFER_BNI",
+  "BANK_TRANSFER_BRI",
+  "EWALLET_GOPAY",
+  "EWALLET_OVO",
+  "EWALLET_DANA",
+  "EWALLET_SHOPEEPAY",
+  "QRIS",
+  "CARD",
+]);
+
+export function parseSimulatedPaymentMethod(value) {
+  const body = requireObject(value);
+  if (!simulatedPaymentMethods.has(body.paymentMethod)) {
+    throw new HttpError(400, "Payment method is invalid", "INVALID_PAYMENT_METHOD");
+  }
+  return { paymentMethod: body.paymentMethod };
 }

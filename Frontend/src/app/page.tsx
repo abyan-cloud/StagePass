@@ -1,27 +1,82 @@
-import { EventCard, FeaturedEvent } from "@/components/event-card";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { EventArtworkPhoto, EventCard, FeaturedEvent } from "@/components/event-card";
+import { FilterSelect, type FilterOption } from "@/components/filter-controls";
 import { Icon } from "@/components/icon";
-import { events } from "@/lib/events";
+import { ApiError, getEvents, type ApiEvent } from "@/lib/api";
+import { events as localEvents, getBundledEvents } from "@/lib/events";
 import { SiteNavigation } from "@/components/site-navigation";
+import type { Concert } from "@/types/events";
+import Link from "next/link";
 import styles from "./page.module.css";
 
-const concerts = events.slice(0, 3);
+type CatalogState = "loading" | "ready" | "error";
 
 const genres = [
-  { icon: "radio", name: "Indie Pop", count: "28 Konser" },
-  { icon: "activity", name: "Rock Arena", count: "19 Konser" },
-  { icon: "radio", name: "R&B / Soul", count: "14 Konser" },
-  { icon: "chart", name: "Elektronik", count: "22 Festival" },
-  { icon: "music", name: "Jazz Fusion", count: "9 Panggung" },
-  { icon: "music", name: "Folk Akustik", count: "16 Acara" },
+  { name: "Indie Pop", search: "Indie", icon: "radio", category: "Indie" },
+  { name: "Rock Arena", search: "Rock", icon: "activity", category: "Rock" },
+  { name: "R&B / Soul", search: "Soul", icon: "radio", category: "R&B / Soul" },
+  { name: "Elektronik", search: "Elektronik", icon: "chart", category: "Elektronik" },
+  { name: "Jazz Fusion", search: "Jazz", icon: "music", category: "Jazz" },
+  { name: "Folk Akustik", search: "Folk", icon: "music", category: "Folk" },
 ] as const;
 
-const benefits = [
-  { icon: "shield", title: "100% Tiket Resmi", copy: "Bebas Calo & Palsu", tone: "benefit1" },
-  { icon: "shield", title: "Garansi Refund", copy: "Jaminan Batal Konser", tone: "benefit2" },
-  { icon: "headphones", title: "CS 24/7 WA", copy: "Respons Kilat & Ramah", tone: "benefit3" },
-] as const;
+function localEvent(slug: string) {
+  return localEvents.find((event) => event.slug === slug);
+}
 
-function SearchControls() {
+function toConcert(event: ApiEvent, includeLocalDetails: boolean): Concert & { slug: string } {
+  const local = localEvent(event.slug);
+  const date = new Date(event.starts_at);
+  const hasInventory = event.available_tickets !== undefined && event.available_tickets !== null;
+  const availableTickets = hasInventory ? Number(event.available_tickets) : null;
+
+  return {
+    slug: event.slug,
+    title: event.title,
+    date: Number.isNaN(date.getTime())
+      ? "Tanggal belum diumumkan"
+      : new Intl.DateTimeFormat("id-ID", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "Asia/Jakarta",
+        }).format(date),
+    venue: event.venue,
+    city: event.city,
+    artists: includeLocalDetails ? local?.artists ?? "Informasi penampil menyusul" : "Informasi penampil menyusul",
+    startingPrice: event.starting_price == null ? null : Number(event.starting_price),
+    category: event.category,
+    label: event.starting_price == null
+      ? "Info tiket menyusul"
+      : availableTickets === null
+        ? "Ketersediaan cek API"
+        : availableTickets > 0 ? "Tiket tersedia" : "Tiket habis",
+    artwork: local?.artwork ?? "sunset",
+  };
+}
+
+function monthLabel(value: string) {
+  const [year, month] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date(year, month - 1, 1));
+}
+
+function SearchControls({ cities, months }: { cities: string[]; months: string[] }) {
+  const [city, setCity] = useState("");
+  const [month, setMonth] = useState("");
+  const cityOptions: FilterOption[] = [
+    { value: "", label: "Semua Kota (Indonesia)" },
+    ...cities.map((cityOption) => ({ value: cityOption, label: cityOption })),
+  ];
+  const monthOptions: FilterOption[] = [
+    { value: "", label: "Semua tanggal" },
+    ...months.map((monthOption) => ({ value: monthOption, label: monthLabel(monthOption) })),
+  ];
+
   return (
     <form action="/explore" aria-label="Cari konser" className={styles.desktopSearch} method="get">
       <label className={styles.searchInput}>
@@ -29,30 +84,22 @@ function SearchControls() {
         <span className={styles.visuallyHidden}>Pencarian konser</span>
         <input name="q" placeholder="Cari musisi, konser, atau festival..." type="search" />
       </label>
-      <label className={styles.selectControl}>
-        <Icon name="pin" />
-        <span>
-          <small>Lokasi arena</small>
-          <select aria-label="Lokasi arena" defaultValue="" name="city">
-            <option value="">Semua Kota (Indonesia)</option>
-            <option value="Jakarta">Jakarta</option>
-            <option value="Bandung">Bandung</option>
-          </select>
-        </span>
-        <Icon name="chevron-down" />
-      </label>
-      <label className={styles.selectControl}>
-        <Icon name="calendar" />
-        <span>
-          <small>Jadwal kalender</small>
-          <select aria-label="Jadwal kalender" defaultValue="" name="month">
-            <option value="">Semua tanggal</option>
-            <option value="2026-11">November 2026</option>
-            <option value="2026-12">Desember 2026</option>
-          </select>
-        </span>
-        <Icon name="chevron-down" />
-      </label>
+      <FilterSelect
+        icon="pin"
+        label="Lokasi arena"
+        name="city"
+        onChange={setCity}
+        options={cityOptions}
+        value={city}
+      />
+      <FilterSelect
+        icon="calendar"
+        label="Jadwal kalender"
+        name="month"
+        onChange={setMonth}
+        options={monthOptions}
+        value={month}
+      />
       <button className={styles.searchSubmit} type="submit">
         Jelajahi <Icon name="arrow-right" />
       </button>
@@ -60,40 +107,91 @@ function SearchControls() {
   );
 }
 
-function MobileSearch() {
+function MobileSearch({ cities, categories }: { cities: string[]; categories: string[] }) {
   return (
     <form action="/explore" aria-label="Temukan konser" className={styles.mobileSearch} method="get">
       <label className={styles.mobileSearchBox}>
         <Icon name="search" />
         <span className={styles.visuallyHidden}>Cari musisi, konser, atau venue</span>
-        <input name="q" placeholder="Cari musisi, konser, atau venue" type="search" />
-        <kbd>⌘K</kbd>
+        <input name="q" placeholder="Cari musisi, konser, atau festival..." type="search" />
         <button aria-label="Cari konser" type="submit">
-          <Icon name="filter" />
+          <Icon name="search" />
         </button>
       </label>
       <nav aria-label="Kategori populer" className={styles.quickFilters}>
         <a className={styles.filterActive} href="/explore">Semua</a>
-        <a href="/explore?city=Jakarta">Jakarta</a>
-        <a href="/explore?city=Bandung">Bandung</a>
-        <a href="/explore?category=Indie%20%2F%20Folk">Indie Pop</a>
+        {cities.slice(0, 2).map((city) => (
+          <a href={`/explore?city=${encodeURIComponent(city)}`} key={city}>{city}</a>
+        ))}
+        {categories.slice(0, 1).map((category) => (
+          <a href={`/explore?category=${encodeURIComponent(category)}`} key={category}>{category}</a>
+        ))}
       </nav>
     </form>
   );
 }
 
 export default function Home() {
+  const [apiEvents, setApiEvents] = useState<ApiEvent[]>([]);
+  const [catalogState, setCatalogState] = useState<CatalogState>("loading");
+  const [catalogError, setCatalogError] = useState("");
+  const [retryAttempt, setRetryAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    getEvents({ limit: 100 })
+      .then(({ events: currentEvents }) => {
+        if (active) {
+          setApiEvents(currentEvents);
+          setCatalogState("ready");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          const status = error instanceof ApiError ? ` (HTTP ${error.status})` : "";
+          const fallbackEvents = getBundledEvents().filter(
+            (event) => new Date(event.ends_at).getTime() >= Date.now(),
+          );
+          setApiEvents(fallbackEvents);
+          setCatalogError(
+            `Katalog API${status} belum tersedia. Data acara lokal ditampilkan sementara; pemesanan online memerlukan API aktif.`,
+          );
+          setCatalogState("error");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [retryAttempt]);
+
+  const catalog = useMemo(
+    () => apiEvents
+      .slice()
+      .sort((left, right) => new Date(left.starts_at).getTime() - new Date(right.starts_at).getTime())
+      .map((event) => toConcert(event, catalogState === "error")),
+    [apiEvents, catalogState],
+  );
+  const featuredEvent = catalog[0];
+  const concerts = catalog.slice(0, 3);
+  const cities = [...new Set(apiEvents.map((event) => event.city))].sort();
+  const categories = [...new Set(apiEvents.map((event) => event.category))].sort();
+  const months = [...new Set(apiEvents.map((event) => event.starts_at.slice(0, 7)))].sort();
+
   return (
     <>
       <SiteNavigation />
       <main className={styles.main}>
-        <section aria-labelledby="hero-title" className={styles.hero}>
+        <section
+          aria-labelledby="hero-title"
+          className={styles.hero}
+        >
           <div className={styles.heroCopy}>
             <p className={styles.desktopEyebrow}>
-              <span /> MUSIM FESTIVAL 2025 • GARANSI AKSES RESMI 100%
+              <span /> AGENDA KONSER &amp; FESTIVAL
             </p>
             <p className={styles.mobileEyebrow}>
-              <span /> FESTIVAL MUSIK 2025 • TIKET RESMI
+              <span /> AGENDA MUSIK
             </p>
             <h1 id="hero-title">
               <span className={styles.desktopTitle}>
@@ -109,202 +207,241 @@ export default function Home() {
             </h1>
             <p className={styles.heroDescription}>
               <span className={styles.desktopDescription}>
-                Platform kurasi tiket konser terverifikasi, festival arena
-                kolosal, dan konser akustik intim di seluruh Indonesia tanpa
-                biaya tersembunyi atau spekulasi calo.
+                Temukan pertunjukan musik di kota pilihanmu. Lihat jadwal,
+                lokasi, penampil, dan harga tiket dalam satu tempat.
               </span>
               <span className={styles.mobileDescription}>
-                Akses eksklusif tiket konser &amp; festival independen tanpa antre
-                perantara.
+                Jelajahi konser dan festival, lalu pilih panggung berikutnya.
               </span>
             </p>
-            <div className={styles.stats}>
-              <div><strong>120+</strong><span>Konser aktif</span></div>
-              <div><strong>450K+</strong><span>Tiket terjual</span></div>
-              <div><strong>100%</strong><span>Asli &amp; terlindungi</span></div>
-            </div>
             <div className={styles.heroTrust}>
-              <span><Icon name="shield" /> Mitra Promotor Resmi</span>
-              <i />
-              <span><Icon name="ticket" /> QR Code Instan &amp; Dinamis</span>
+              <span><Icon name="sparkle" /> Mitra penyelenggara</span>
+              <i aria-hidden="true" />
+              <span><Icon name="shield" /> Pembayaran aman</span>
             </div>
           </div>
           <div className={styles.desktopFeature}>
-            <FeaturedEvent href={`/events/${events[0].slug}`} ticketHref={`/events/${events[0].slug}#tickets`} />
+            {featuredEvent ? (
+              <FeaturedEvent
+                concert={featuredEvent}
+                bookingAvailable={catalogState === "ready"}
+                href={`/events/${featuredEvent.slug}`}
+                ticketHref={`/events/${featuredEvent.slug}#tickets`}
+              />
+            ) : catalogState === "loading" ? (
+              <p role="status">Memuat acara...</p>
+            ) : (
+              <div className={styles.noFeatured}>
+                <p className={styles.sectionEyebrow}>AGENDA STAGEPASS</p>
+                <h2>Temukan panggung berikutnya.</h2>
+                <p>Belum ada acara mendatang pada katalog yang tersedia.</p>
+                <a href="/explore">Jelajahi acara <Icon name="arrow-right" /></a>
+              </div>
+            )}
           </div>
         </section>
 
         <div aria-hidden="true" className={styles.searchAnchor} id="search" />
-        <SearchControls />
-        <MobileSearch />
+        <SearchControls cities={cities} months={months} />
+        <MobileSearch cities={cities} categories={categories} />
 
-        <section aria-labelledby="featured-title" className={styles.mobileFeatured}>
-          <div className={styles.mobileSectionHeading}>
-            <h2 id="featured-title"><span /> Sorotan Utama</h2>
-            <span>Edisi eksklusif</span>
+        {catalogState === "error" && (
+          <div className={styles.catalogNotice} role="alert">
+            <p>{catalogError}</p>
+            <button
+              onClick={() => {
+                setCatalogState("loading");
+                setCatalogError("");
+                setRetryAttempt((attempt) => attempt + 1);
+              }}
+              type="button"
+            >
+              Coba lagi
+            </button>
           </div>
-          <FeaturedEvent mobile href={`/events/${events[0].slug}`} ticketHref={`/events/${events[0].slug}#tickets`} />
-        </section>
+        )}
+
+        {featuredEvent && (
+          <section aria-labelledby="featured-title" className={styles.mobileFeatured}>
+            <div className={styles.mobileSectionHeading}>
+              <h2 id="featured-title"><span /> Sorotan Acara</h2>
+              <span>{featuredEvent.category}</span>
+            </div>
+            <FeaturedEvent
+              concert={featuredEvent}
+              bookingAvailable={catalogState === "ready"}
+              href={`/events/${featuredEvent.slug}`}
+              mobile
+              ticketHref={`/events/${featuredEvent.slug}#tickets`}
+            />
+          </section>
+        )}
 
         <section aria-labelledby="events-title" className={styles.weekly} id="events">
           <div className={styles.sectionHeading}>
             <div>
-              <p className={styles.sectionEyebrow}>Line-up unggulan</p>
+              <p className={styles.sectionEyebrow}>LINE-UP UNGGULAN</p>
               <h2 id="events-title">
                 <span className={styles.desktopEventTitle}>Konser Pilihan Pekan Ini</span>
-                <span className={styles.mobileEventTitle}>Pilihan Pekan Ini</span>
+                <span className={styles.mobileEventTitle}>Konser Pilihan Pekan Ini</span>
               </h2>
             </div>
-            <a href="#categories">
-              <span className={styles.desktopLinkText}>Lihat Semua Konser (48 Jadwal)</span>
+            <a href="/explore">
+              <span className={styles.desktopLinkText}>Lihat semua acara</span>
               <span className={styles.mobileLinkText}>Lihat Semua</span>
               <Icon name="arrow-right" />
             </a>
           </div>
-          <div className={styles.eventGrid}>
-            {concerts.map((concert) => (
-              <EventCard concert={concert} href={`/events/${concert.slug}`} key={concert.slug} />
-            ))}
-          </div>
+          {catalogState === "loading" ? (
+            <p role="status">Memuat acara...</p>
+          ) : concerts.length > 0 ? (
+            <div className={styles.eventGrid}>
+              {concerts.map((concert) => (
+                <EventCard
+                  bookingAvailable={catalogState === "ready"}
+                  concert={concert}
+                  href={`/events/${concert.slug}`}
+                  key={concert.slug}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className={styles.emptyMessage}>
+              {catalogState === "error"
+                ? "Data lokal acara mendatang belum tersedia. Coba muat ulang katalog."
+                : "Belum ada acara mendatang yang tercatat. Kembali lagi untuk jadwal terbaru."}
+            </p>
+          )}
         </section>
 
         <section aria-labelledby="categories-title" className={styles.categories} id="categories">
           <div className={styles.categoryHeading}>
             <div>
-              <p className={styles.sectionEyebrow}>Arsip genre</p>
+              <p className={styles.sectionEyebrow}>ARSIP GENRE</p>
               <h2 id="categories-title">Eksplorasi Kurasi Musik</h2>
             </div>
-            <p>Pilih ritme panggung favorit Anda untuk memfilter ketersediaan tiket konser dan festival terdekat.</p>
+            <p>Jelajahi kategori dan temukan acara yang tercatat pada katalog StagePass.</p>
           </div>
           <div className={styles.genreGrid}>
             {genres.map((genre) => (
-              <a className={styles.genreCard} href="#events" key={genre.name}>
-                <span><Icon name={genre.icon} /></span>
-                <strong>{genre.name}</strong>
-                <small>{genre.count}</small>
+              <a
+                className={styles.genreCard}
+                href={`/explore?q=${encodeURIComponent(genre.search)}`}
+                key={genre.name}
+              >
+                <span className={styles.genreThumbnail}>
+                  <EventArtworkPhoto
+                    alt={`Foto ilustrasi genre ${genre.name}`}
+                    category={genre.category}
+                    className={styles.genrePhoto}
+                    sizes="80px"
+                    title={genre.name}
+                  />
+                  <Icon name={genre.icon} />
+                </span>
+                <span className={styles.genreCopy}>
+                  <strong>{genre.name}</strong>
+                  <small>Lihat acara</small>
+                </span>
               </a>
             ))}
           </div>
         </section>
 
         <section aria-labelledby="presale-title" className={styles.presale} id="presale">
+          <div className={styles.presaleVisual}>
+            <EventArtworkPhoto
+              alt="Foto ilustrasi suasana panggung musik"
+              category="Festival Musik"
+              className={styles.presalePhoto}
+              sizes="(max-width: 900px) 100vw, 50vw"
+            />
+            <span className={styles.presalePhotoLabel}>Foto ilustrasi</span>
+          </div>
           <div className={styles.presaleCopy}>
-            <p className={styles.presaleBadge}><Icon name="ticket" /> Flash access presale</p>
+            <p className={styles.presaleBadge}><Icon name="ticket" /> STAGEPASS PRESALE CLUB</p>
             <h2 id="presale-title">
               <span className={styles.desktopPresaleTitle}>
                 StagePass Presale Club.
                 <br />
-                <em>Hemat Hingga 30%.</em>
+                <em>Jadwal tiket, langsung dari katalog.</em>
               </span>
-              <span className={styles.mobilePresaleTitle}>Diskon s.d 30% Presale</span>
+              <span className={styles.mobilePresaleTitle}>StagePass Presale Club.</span>
             </h2>
             <p className={styles.presaleDescription}>
-              Gunakan kode voucher eksklusif mitra perbankan terverifikasi untuk
-              mengamankan kuota tiket baris depan tanpa biaya administrasi
-              tersembunyi.
+              Temukan acara dan periksa informasi penjualan tiket pada halaman detailnya.
+              Harga serta ketersediaan mengikuti data yang diterima StagePass.
             </p>
             <p className={styles.couponCode}>
-              <span>Kode kupon:</span> <strong>STAGEPASS30</strong>
+              <span>Informasi acara</span> <strong>TERCATAT DI KATALOG</strong>
             </p>
           </div>
           <div className={styles.countdownCard}>
-            <p>Sisa waktu promo presale</p>
-            <div className={styles.countdown}>
-              <span><strong>08</strong><small>Jam</small></span>
-              <span><strong>42</strong><small>Menit</small></span>
-              <span><strong>17</strong><small>Detik</small></span>
-            </div>
-            <a href="#events">Klaim Promo Tiket</a>
+            <p>INFORMASI TIKET</p>
+            <p className={styles.presaleAvailability}>
+              Tidak ada hitung mundur atau diskon aktif yang ditampilkan tanpa data promosi.
+            </p>
           </div>
-          <a className={styles.mobileCoupon} href="#events">
-            <span><Icon name="ticket" /> <span>Kupon pengguna<strong>STAGEPASS30</strong></span></span>
-            <strong>Klaim kupon</strong>
-          </a>
         </section>
 
-        <section className={styles.promoExtras} aria-label="Fitur StagePass">
+        <section aria-label="Fitur StagePass" className={styles.promoExtras}>
           <article>
-            <p><Icon name="radio" /> Akses cepat navigator</p>
+            <p><Icon name="search" /> PENCARIAN KATALOG</p>
             <h2>Cari Jadwal Lebih Efisien</h2>
-            <span>Tekan pintasan <kbd>⌘K</kbd> kapan saja untuk mencari venue, grup musik, atau meninjau barcode tiket secara instan.</span>
-            <a href="#search"><span>Buka bilah perintah pencarian...</span><strong>Buka (⌘K)</strong></a>
-          </article>
-          <article>
-            <p><Icon name="mail" /> StagePass secret lineup</p>
-            <h2>Warta Rilis Rahasia</h2>
-            <span>Jadilah yang pertama mengetahui konfirmasi musisi internasional dan kuota tiket early bird sebelum dibuka ke publik.</span>
-            <div className={styles.emailForm}>
-              <label className={styles.visuallyHidden} htmlFor="newsletter-email">Alamat email Anda</label>
-              <input id="newsletter-email" placeholder="Alamat email Anda..." type="email" />
-              <button type="button">Daftar VIP</button>
-            </div>
+            <span>
+              Cari acara, artis, genre, venue, kota, lalu persempit hasil berdasarkan tanggal dan harga.
+            </span>
+            <a href="#search">
+              <span>Buka pencarian acara</span>
+              <strong>Cari jadwal</strong>
+            </a>
           </article>
         </section>
 
         <section aria-labelledby="curated-title" className={styles.curated}>
           <div className={styles.mobileSectionHeading}>
             <h2 id="curated-title"><Icon name="radio" /> Kurasi StagePass</h2>
-            <span>Edisi Juni</span>
+            <span>Arsip acara</span>
           </div>
-          <a className={styles.playlist} href="#events">
-            <span className={styles.vinyl} aria-hidden="true"><i /></span>
-            <span className={styles.playlistCopy}>
-              <strong>Road to GBK<br />Festival 2025</strong>
-              <span>Daftar putar 24 trek resmi penampil terpilih</span>
+          <article className={styles.archiveFeature}>
+            <span className={styles.archiveArtwork}>
+              <EventArtworkPhoto
+                alt="Foto ilustrasi pertunjukan jazz"
+                category="Jazz"
+                className={styles.archivePhoto}
+                sizes="128px"
+              />
+              <span>Foto ilustrasi</span>
             </span>
-            <span className={styles.playButton}><Icon name="play" /></span>
-          </a>
+            <div className={styles.playlistCopy}>
+              <strong>Jakarta Jazz Nights</strong>
+              <span>28 November 2026 · Telah berlangsung</span>
+            </div>
+            <Link href="/events/jakarta-jazz-nights-2026">Lihat arsip <Icon name="arrow-right" /></Link>
+          </article>
         </section>
 
-        <section aria-label="Jaminan StagePass" className={styles.benefits}>
-          {benefits.map((benefit) => (
-            <article key={benefit.title}>
-              <span className={`${styles.benefitIcon} ${styles[benefit.tone]}`}>
-                <Icon name={benefit.icon} />
-              </span>
-              <strong>{benefit.title}</strong>
-              <span>{benefit.copy}</span>
-            </article>
-          ))}
-        </section>
       </main>
 
       <footer className={styles.footer} id="footer">
         <div className={styles.footerMain}>
           <div className={styles.footerBrand}>
             <a href="#top"><span><Icon name="ticket" /></span> STAGEPASS</a>
-            <p>Kurasi tiket konser, festival musik independen, dan pertunjukan langsung terkemuka. Tiket fisik dan pas digital bergaransi 100% resmi.</p>
-            <strong>Metode pembayaran resmi</strong>
-            <div className={styles.paymentMethods}>
-              <span>BCA</span><span>Mandiri</span><span>QRIS</span><span>GoPay</span><span>Visa / MC</span>
-            </div>
+            <p>Temukan agenda konser, festival, dan pertunjukan musik yang tercatat di katalog StagePass.</p>
           </div>
-          <div className={styles.footerLinks}>
+          <nav aria-label="Eksplorasi" className={styles.footerLinks}>
             <h2>Eksplorasi</h2>
-            <a href="#events">Jelajahi konser</a>
-            <a href="#categories">Festival &amp; Arena</a>
-            <a href="#events">Tiket Saya</a>
-            <a href="#footer">Bantuan &amp; FAQ</a>
-            <a href="#footer">Syarat &amp; Privasi</a>
-          </div>
-          <div className={styles.footerSignup}>
-            <h2>Dapatkan Info Konser Eksklusif</h2>
-            <p>Akses pra-penjualan VIP, perilisan line-up musik dan kuota tiket selatan langsung unggulan Anda.</p>
-            <div className={styles.footerEmail}>
-              <label className={styles.visuallyHidden} htmlFor="footer-email">Masukkan surel Anda</label>
-              <input id="footer-email" placeholder="Masukkan surel Anda" type="email" />
-              <button type="button">Daftar</button>
-            </div>
-            <span><Icon name="shield" /> Tiket resmi 100% terjamin &amp; dilindungi enkripsi.</span>
+            <a href="/explore">Jelajahi konser</a>
+            <a href="/explore?category=Festival#events">Festival &amp; Arena</a>
+            <a href="/dashboard#tickets">Tiket Saya</a>
+          </nav>
+          <div className={styles.footerInformation}>
+            <h2>Informasi</h2>
+            <p>Halaman bantuan, kebijakan, dan kontak resmi belum tersedia.</p>
           </div>
         </div>
         <div className={styles.footerBottom}>
-          <p>© 2025 StagePass Live Indonesia. Seluruh hak cipta dilindungi.</p>
-          <div><a href="#footer">Kebijakan Privasi</a><a href="#footer">Syarat Layanan</a><a href="#footer">Hubungi Kami</a></div>
-        </div>
-        <div className={styles.mobileFooter}>
-          <a href="#top"><span><Icon name="ticket" /></span> STAGEPASS INDONESIA</a>
-          <p>Platform kurasi &amp; tiket pertunjukan musik langsung resmi berlisensi. Hak Cipta 2025.</p>
+          <p>© StagePass. Informasi acara mengikuti sumber data yang tersedia.</p>
         </div>
       </footer>
     </>

@@ -420,3 +420,243 @@
     transition: none;
   }
 }
+
+.main {
+  width: min(1120px, calc(100% - 64px));
+  padding: 34px 0 80px;
+}
+
+.authLayout {
+  min-height: 680px;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 0.84fr);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+.formPanel {
+  padding: 42px clamp(28px, 5vw, 68px);
+}
+
+.backLink {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.formHeading {
+  margin-top: 48px;
+}
+
+.eyebrow {
+  color: var(--burnt);
+  font-size: 10px;
+}
+
+.formHeading h1 {
+  max-width: 480px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(40px, 4vw, 54px);
+  letter-spacing: -0.055em;
+  line-height: 0.99;
+}
+
+.formHeading > p:last-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form {
+  gap: 16px;
+  margin-top: 30px;
+}
+
+.form > label:not(.terms) {
+  gap: 8px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.form > label:not(.terms) input {
+  height: 48px;
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.form > label:not(.terms) input::placeholder {
+  color: var(--muted);
+}
+
+.terms,
+.formOptions > label {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.terms input,
+.formOptions input {
+  accent-color: var(--burnt);
+}
+
+.terms a,
+.formOptions > a,
+.switchMode a {
+  color: var(--burnt);
+}
+
+.formOptions > a,
+.switchMode {
+  font-size: 11px;
+}
+
+.submitButton {
+  min-height: 50px;
+  border-radius: 0;
+  background: var(--ink);
+  font-size: 12px;
+}
+
+.submitButton:hover {
+  background: #4a3b42;
+}
+
+.notice {
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--blush);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.fieldError {
+  color: #a64e5f;
+  font-size: 10px;
+}
+
+.switchMode {
+  color: var(--muted);
+}
+
+.secureNote {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.secureNote svg {
+  color: var(--burnt);
+}
+
+.visualPanel {
+  padding: 30px;
+  background: var(--ink);
+  color: var(--cream);
+}
+
+.visualPanel::before,
+.visualPanel::after,
+.visualOrbits {
+  display: none;
+}
+
+.visualTopline {
+  color: var(--blush);
+  font-size: 10px;
+}
+
+.visualTopline svg,
+.visualPerks svg {
+  color: var(--rose);
+}
+
+.visualCopy {
+  max-width: 430px;
+  padding: 55px 0;
+}
+
+.visualCopy p {
+  color: var(--rose);
+  font-size: 10px;
+}
+
+.visualCopy h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(38px, 4.2vw, 56px);
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+
+.visualCopy > span {
+  color: rgba(255, 249, 245, 0.7);
+  font-size: 13px;
+}
+
+.visualPerks {
+  border-color: rgba(255, 249, 245, 0.22);
+}
+
+.visualPerks span {
+  color: var(--blush);
+  font-size: 11px;
+}
+
+@media (max-width: 820px) {
+  .main {
+    width: calc(100% - 36px);
+    padding: 20px 0 100px;
+  }
+
+  .authLayout {
+    border-top: 0;
+  }
+
+  .formPanel {
+    padding: 25px 20px 30px;
+  }
+
+  .formHeading {
+    margin-top: 30px;
+  }
+
+  .formHeading h1 {
+    font-size: clamp(36px, 9vw, 46px);
+  }
+
+  .formHeading > p:last-child {
+    font-size: 12px;
+  }
+
+  .form {
+    gap: 14px;
+    margin-top: 24px;
+  }
+
+  .form > label:not(.terms) input {
+    height: 46px;
+  }
+
+  .visualPanel {
+    min-height: 300px;
+    padding: 22px;
+  }
+
+  .visualCopy {
+    padding: 36px 0;
+  }
+
+  .visualCopy h2 {
+    font-size: clamp(36px, 8vw, 44px);
+  }
+
+  .visualPerks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .visualPerks span:last-child {
+    grid-column: auto;
+  }
+}

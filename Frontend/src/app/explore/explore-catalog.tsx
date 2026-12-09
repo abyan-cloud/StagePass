@@ -1,18 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { EventCard, type Concert } from "@/components/event-card";
+import { EventCard } from "@/components/event-card";
+import { DateRangePicker, FilterSelect, type FilterOption } from "@/components/filter-controls";
 import { Icon } from "@/components/icon";
 import { SiteNavigation } from "@/components/site-navigation";
-import { getEvents, type ApiEvent } from "@/lib/api";
-import { events as localEvents, formatRupiah } from "@/lib/events";
+import { ApiError, getEvents, type ApiEvent } from "@/lib/api";
+import { events as localEvents, formatRupiah, getBundledEvents } from "@/lib/events";
+import type { Concert } from "@/types/events";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./page.module.css";
 
-const categories = ["Semua", "Konser", "Festival", "Jazz", "Indie / Folk"];
+const baseCategories = ["Semua", "Konser", "Festival", "Jazz", "Indie / Folk"];
+const sortFilterOptions: FilterOption[] = [
+  { value: "date", label: "Tanggal terdekat" },
+  { value: "price-asc", label: "Harga terendah" },
+  { value: "price-desc", label: "Harga tertinggi" },
+  { value: "title", label: "Nama acara" },
+];
+const sortOptions = sortFilterOptions.map((option) => option.value);
+const availabilityOptions = ["Semua status", "Tersedia", "Habis"];
 
-type CatalogConcert = Concert & { slug: string; startsAt: number; availableTickets: number };
+type CatalogConcert = Concert & { slug: string; startsAt: number; availableTickets: number | null };
 
 function localEvent(slug: string) {
   return localEvents.find((event) => event.slug === slug);
@@ -23,12 +33,15 @@ function eventDate(value: string) {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Jakarta",
   }).format(new Date(value));
 }
 
-function toConcert(event: ApiEvent): CatalogConcert {
+function toConcert(event: ApiEvent, includeLocalDetails: boolean): CatalogConcert {
   const local = localEvent(event.slug);
-  const availableTickets = Number(event.available_tickets ?? 0);
+  const availableTickets = event.available_tickets == null
+    ? null
+    : Number(event.available_tickets);
   const startingPrice = event.starting_price === null || event.starting_price === undefined
     ? null
     : Number(event.starting_price);
@@ -39,18 +52,22 @@ function toConcert(event: ApiEvent): CatalogConcert {
     date: eventDate(event.starts_at),
     venue: event.venue,
     city: event.city,
-    artists: local?.artists ?? "Informasi penampil menyusul",
+    artists: includeLocalDetails ? local?.artists ?? "Informasi penampil menyusul" : "Informasi penampil menyusul",
     startingPrice,
     category: event.category,
-    label: availableTickets > 0 ? "Tiket tersedia" : "Tiket habis",
+    label: event.starting_price == null
+      ? "Info tiket menyusul"
+      : availableTickets === null
+        ? "Ketersediaan cek API"
+        : availableTickets > 0 ? "Tiket tersedia" : "Tiket habis",
     artwork: local?.artwork ?? "sunset",
     startsAt: new Date(event.starts_at).getTime(),
     availableTickets,
   };
 }
 
-function textForSearch(event: ApiEvent) {
-  const artists = localEvent(event.slug)?.artists ?? "";
+function textForSearch(event: ApiEvent, includeLocalDetails: boolean) {
+  const artists = includeLocalDetails ? localEvent(event.slug)?.artists ?? "" : "";
   return `${event.title} ${event.description} ${event.category} ${event.venue} ${event.city} ${artists}`.toLocaleLowerCase("id-ID");
 }
 
@@ -70,6 +87,10 @@ export function ExploreCatalog({
   initialMonth,
   initialStartDate,
   initialEndDate,
+  initialMinimumPrice,
+  initialMaximumPrice,
+  initialAvailability,
+  initialSort,
 }: {
   initialQuery: string;
   initialCity: string;
@@ -77,20 +98,24 @@ export function ExploreCatalog({
   initialMonth: string;
   initialStartDate: string;
   initialEndDate: string;
+  initialMinimumPrice: string;
+  initialMaximumPrice: string;
+  initialAvailability: string;
+  initialSort: string;
 }) {
   const router = useRouter();
   const initialDates = monthDates(initialMonth);
   const [query, setQuery] = useState(initialQuery);
-  const [category, setCategory] = useState(
-    categories.includes(initialCategory) ? initialCategory : "Semua",
-  );
+  const [category, setCategory] = useState(initialCategory || "Semua");
   const [city, setCity] = useState(initialCity || "Semua kota");
   const [startDate, setStartDate] = useState(initialStartDate || initialDates.start);
   const [endDate, setEndDate] = useState(initialEndDate || initialDates.end);
-  const [minimumPrice, setMinimumPrice] = useState("");
-  const [maximumPrice, setMaximumPrice] = useState("");
-  const [availability, setAvailability] = useState("Semua status");
-  const [sort, setSort] = useState("date");
+  const [minimumPrice, setMinimumPrice] = useState(initialMinimumPrice);
+  const [maximumPrice, setMaximumPrice] = useState(initialMaximumPrice);
+  const [availability, setAvailability] = useState(
+    availabilityOptions.includes(initialAvailability) ? initialAvailability : "Semua status",
+  );
+  const [sort, setSort] = useState(sortOptions.includes(initialSort) ? initialSort : "date");
   const [events, setEvents] = useState<ApiEvent[]>([]);
   const [searchResultsState, setSearchResultsState] = useState<{
     query: string;
@@ -99,6 +124,8 @@ export function ExploreCatalog({
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
+  const [searchError, setSearchError] = useState("");
+  const [retryAttempt, setRetryAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -109,9 +136,16 @@ export function ExploreCatalog({
           setState("ready");
         }
       })
-      .catch(() => {
+      .catch((caught: unknown) => {
         if (active) {
-          setError("Daftar acara belum dapat dimuat. Pastikan API StagePass tersedia.");
+          const status = caught instanceof ApiError ? ` (HTTP ${caught.status})` : "";
+          const localEvents = getBundledEvents().filter(
+            (event) => new Date(event.ends_at).getTime() >= Date.now(),
+          );
+          setEvents(localEvents);
+          setError(
+            `Katalog API${status} belum tersedia. Data lokal ditampilkan sementara; status tiket dan pemesanan memerlukan API aktif.`,
+          );
           setState("error");
         }
       });
@@ -119,18 +153,18 @@ export function ExploreCatalog({
     return () => {
       active = false;
     };
-  }, []);
+  }, [retryAttempt]);
 
   useEffect(() => {
     const search = query.trim();
-    if (search.length < 2) {
+    if (state !== "ready" || search.length < 2) {
       return;
     }
 
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
       setSearching(true);
-      setError("");
+      setSearchError("");
       try {
         const { events: matchingEvents } = await getEvents(
           { search, limit: 100 },
@@ -141,8 +175,13 @@ export function ExploreCatalog({
         }
       } catch {
         if (!controller.signal.aborted) {
-          setError("Pencarian acara gagal. Coba lagi sebentar.");
-          setSearchResultsState({ query: search, events: [] });
+          setSearchError("Pencarian API gagal; hasil yang telah dimuat tetap dapat difilter.");
+          setSearchResultsState({
+            query: search,
+            events: events.filter((event) =>
+              textForSearch(event, false).includes(search.toLocaleLowerCase("id-ID")),
+            ),
+          });
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -155,7 +194,7 @@ export function ExploreCatalog({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [query]);
+  }, [events, query, state]);
 
   const searchResults = searchResultsState?.query === query.trim()
     ? searchResultsState.events
@@ -163,29 +202,55 @@ export function ExploreCatalog({
   const isSearching = searching &&
     query.trim().length >= 2 &&
     searchResultsState?.query !== query.trim();
+  const categories = useMemo(() => {
+    const eventCategories = [...new Set(events.map((event) => event.category))]
+      .filter((eventCategory) =>
+        !baseCategories.includes(eventCategory) &&
+        !eventCategory.toLocaleLowerCase("id-ID").includes("festival"),
+      )
+      .sort((left, right) => left.localeCompare(right, "id-ID"));
+    return [...baseCategories, ...eventCategories];
+  }, [events]);
+  const cities = [...new Set(events.map((event) => event.city))].sort();
+  const cityOptions: FilterOption[] = [
+    { value: "Semua kota", label: "Semua kota" },
+    ...cities.map((cityOption) => ({ value: cityOption, label: cityOption })),
+  ];
+  const availabilityFilterOptions = availabilityOptions.map((option) => ({
+    value: option,
+    label: option,
+  }));
+  const activeCategory = categories.includes(category) ? category : "Semua";
+
   const visibleEvents = useMemo(() => {
     const search = query.trim().toLocaleLowerCase("id-ID");
     let source = events;
-    if (search.length >= 2) {
-      const bySlug = new Map<string, ApiEvent>();
-      for (const event of searchResults ?? []) {
-        bySlug.set(event.slug, event);
-      }
-      for (const event of events) {
-        if (localEvent(event.slug)?.artists.toLocaleLowerCase("id-ID").includes(search)) {
+    if (search) {
+      if (searchResults !== null) {
+        const bySlug = new Map<string, ApiEvent>();
+        for (const event of searchResults) {
           bySlug.set(event.slug, event);
         }
+        if (state === "error") {
+          for (const event of events) {
+            if (localEvent(event.slug)?.artists.toLocaleLowerCase("id-ID").includes(search)) {
+              bySlug.set(event.slug, event);
+            }
+          }
+        }
+        source = [...bySlug.values()];
       }
-      source = [...bySlug.values()].filter((event) => textForSearch(event).includes(search));
+      source = source.filter((event) => textForSearch(event, state === "error").includes(search));
     }
 
-    const filtered = source.map(toConcert).filter((event) => {
+    const filtered = source.map((event) => toConcert(event, state === "error")).filter((event) => {
       const normalizedCategory = event.category.toLocaleLowerCase("id-ID");
+      const eventKind = state === "error" ? localEvent(event.slug)?.kind : undefined;
       const matchesCategory =
-        category === "Semua" ||
-        (category === "Konser" && localEvent(event.slug)?.kind !== "Festival") ||
-        (category === "Festival" && (localEvent(event.slug)?.kind === "Festival" || normalizedCategory.includes("festival"))) ||
-        normalizedCategory.includes(category.toLocaleLowerCase("id-ID"));
+        activeCategory === "Semua" ||
+        (activeCategory === "Konser" && (eventKind ? eventKind === "Konser" : !normalizedCategory.includes("festival"))) ||
+        (activeCategory === "Festival" && (eventKind === "Festival" || normalizedCategory.includes("festival"))) ||
+        normalizedCategory.includes(activeCategory.toLocaleLowerCase("id-ID"));
       const matchesCity = city === "Semua kota" || event.city === city;
       const start = startDate ? new Date(`${startDate}T00:00:00`).getTime() : Number.NEGATIVE_INFINITY;
       const end = endDate ? new Date(`${endDate}T23:59:59`).getTime() : Number.POSITIVE_INFINITY;
@@ -194,8 +259,8 @@ export function ExploreCatalog({
       const matchesMaximum = maximumPrice === "" || (event.startingPrice !== null && event.startingPrice <= Number(maximumPrice));
       const matchesAvailability =
         availability === "Semua status" ||
-        (availability === "Tersedia" && event.availableTickets > 0) ||
-        (availability === "Habis" && event.availableTickets === 0);
+        (availability === "Tersedia" && event.startingPrice !== null && event.availableTickets !== null && event.availableTickets > 0) ||
+        (availability === "Habis" && event.startingPrice !== null && event.availableTickets !== null && event.availableTickets === 0);
       return matchesCategory && matchesCity && matchesDate && matchesMinimum && matchesMaximum && matchesAvailability;
     });
 
@@ -205,7 +270,7 @@ export function ExploreCatalog({
       if (sort === "title") return left.title.localeCompare(right.title, "id-ID");
       return left.startsAt - right.startsAt;
     });
-  }, [availability, category, city, endDate, events, maximumPrice, minimumPrice, query, searchResults, sort, startDate]);
+  }, [activeCategory, availability, city, endDate, events, maximumPrice, minimumPrice, query, searchResults, sort, startDate, state]);
 
   const featuredEvent = visibleEvents[0] ?? null;
 
@@ -224,13 +289,20 @@ export function ExploreCatalog({
             <p className={styles.eyebrow}><span /> KALENDER PERTUNJUKAN</p>
             <h1 id="explore-title">Panggung berikutnya <em>menantimu.</em></h1>
             <p>
-              Temukan konser dan festival pilihan di Indonesia. Semua tiket
-              terverifikasi, dengan harga jelas sejak awal.
+              Jelajahi konser dan festival. Harga, lokasi, dan ketersediaan tiket
+              mengikuti informasi yang tercatat pada setiap acara.
             </p>
           </div>
-          <div className={styles.introNote}>
-            <span><Icon name="shield" /></span>
-            <p><strong>Tenang, tiket resmi.</strong>Setiap acara dikurasi bersama promotor.</p>
+          <div aria-live="polite" className={styles.introNote}>
+            <span><Icon name="calendar" /></span>
+            <p>
+              <strong>
+                {state === "loading" ? "Memuat katalog" :
+                  state === "error" ? "Katalog tidak tersedia" : `${events.length} acara`}
+              </strong>
+              {state === "ready" ? `di ${cities.length} kota` :
+                state === "loading" ? "Mengambil jadwal acara." : "Menampilkan salinan lokal sementara."}
+            </p>
           </div>
         </section>
 
@@ -244,9 +316,13 @@ export function ExploreCatalog({
             const params = new URLSearchParams();
             if (query.trim()) params.set("q", query.trim());
             if (city !== "Semua kota") params.set("city", city);
-            if (category !== "Semua") params.set("category", category);
+            if (activeCategory !== "Semua") params.set("category", activeCategory);
             if (startDate) params.set("from", startDate);
             if (endDate) params.set("to", endDate);
+            if (minimumPrice) params.set("minPrice", minimumPrice);
+            if (maximumPrice) params.set("maxPrice", maximumPrice);
+            if (availability !== "Semua status") params.set("status", availability);
+            if (sort !== "date") params.set("sort", sort);
             router.push(`/explore?${params.toString()}`);
           }}
         >
@@ -255,50 +331,64 @@ export function ExploreCatalog({
             <input
               aria-label="Cari acara, artis, atau venue"
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari acara, artis, genre, venue, atau kota..."
+              placeholder="Cari musisi, konser, atau festival..."
               type="search"
               value={query}
             />
-            {query && <button aria-label="Hapus kata kunci" onClick={() => setQuery("")} type="button">×</button>}
-            <button aria-label="Cari acara" type="submit"><Icon name="search" /></button>
+            {query && (
+              <button
+                aria-label="Hapus kata kunci"
+                className={styles.searchClear}
+                onClick={() => setQuery("")}
+                type="button"
+              >
+                ×
+              </button>
+            )}
           </div>
-          <label className={styles.citySelect}>
-            <Icon name="pin" />
-            <span className={styles.visuallyHidden}>Pilih kota</span>
-            <select onChange={(event) => setCity(event.target.value)} value={city}>
-              <option>Semua kota</option>
-              {[...new Set(events.map((event) => event.city))].sort().map((cityOption) => (
-                <option key={cityOption}>{cityOption}</option>
-              ))}
-            </select>
-            <Icon name="chevron-down" />
-          </label>
+          <FilterSelect
+            align="start"
+            icon="pin"
+            label="Lokasi arena"
+            onChange={setCity}
+            options={cityOptions}
+            value={city}
+          />
+          <DateRangePicker
+            endDate={endDate}
+            onEndDateChange={setEndDate}
+            onStartDateChange={setStartDate}
+            startDate={startDate}
+          />
+          <button className={styles.searchSubmit} type="submit">
+            Jelajahi <Icon name="arrow-right" />
+          </button>
           <div className={styles.advancedFilters}>
-            <label>Tanggal mulai<input aria-label="Tanggal mulai" onChange={(event) => setStartDate(event.target.value)} type="date" value={startDate} /></label>
-            <label>Tanggal akhir<input aria-label="Tanggal akhir" onChange={(event) => setEndDate(event.target.value)} type="date" value={endDate} /></label>
             <label>Harga minimum<input aria-label="Harga minimum" min="0" onChange={(event) => setMinimumPrice(event.target.value)} placeholder="Rp" type="number" value={minimumPrice} /></label>
             <label>Harga maksimum<input aria-label="Harga maksimum" min="0" onChange={(event) => setMaximumPrice(event.target.value)} placeholder="Rp" type="number" value={maximumPrice} /></label>
-            <label>Status tiket
-              <select onChange={(event) => setAvailability(event.target.value)} value={availability}>
-                <option>Semua status</option><option>Tersedia</option><option>Habis</option>
-              </select>
-            </label>
-            <label>Urutkan
-              <select onChange={(event) => setSort(event.target.value)} value={sort}>
-                <option value="date">Tanggal terdekat</option>
-                <option value="price-asc">Harga terendah</option>
-                <option value="price-desc">Harga tertinggi</option>
-                <option value="title">Nama acara</option>
-              </select>
-            </label>
+            <FilterSelect
+              density="compact"
+              label="Status tiket"
+              onChange={setAvailability}
+              options={availabilityFilterOptions}
+              value={availability}
+            />
+            <FilterSelect
+              align="end"
+              density="compact"
+              label="Urutkan"
+              onChange={setSort}
+              options={sortFilterOptions}
+              value={sort}
+            />
           </div>
         </form>
 
         <nav aria-label="Filter kategori acara" className={styles.categoryFilters}>
           {categories.map((item) => (
             <button
-              aria-pressed={category === item}
-              className={category === item ? styles.selectedFilter : undefined}
+              aria-pressed={activeCategory === item}
+              className={activeCategory === item ? styles.selectedFilter : undefined}
               key={item}
               onClick={() => setCategory(item)}
               type="button"
@@ -307,14 +397,18 @@ export function ExploreCatalog({
               {item}
             </button>
           ))}
-          <span className={styles.resultCount}>{visibleEvents.length} acara</span>
+          {state !== "loading" && !isSearching && (
+            <span className={styles.resultCount}>
+              {visibleEvents.length} acara{state === "error" ? " · data lokal" : ""}
+            </span>
+          )}
         </nav>
 
         {featuredEvent && (
           <section aria-label="Acara sorotan" className={styles.spotlight}>
             <Link aria-label={`Poster ${featuredEvent.title}`} className={styles.spotlightPosterLink} href={`/events/${featuredEvent.slug}`} scroll>
               <div className={styles.spotlightArtwork}>
-                <span className={styles.spotlightBadge}><Icon name="sparkle" /> PILIHAN EDITOR</span>
+                <span className={styles.spotlightBadge}>AGENDA STAGEPASS</span>
                 <div className={styles.spotlightOrbit}><i /><i /><i /></div>
                 <div className={styles.spotlightTitle}>
                   <span>{featuredEvent.date.toUpperCase()} · {featuredEvent.city.toUpperCase()}</span>
@@ -328,29 +422,60 @@ export function ExploreCatalog({
                 <span>{featuredEvent.venue}, {featuredEvent.city}</span>
                 <strong>{featuredEvent.startingPrice === null ? "Harga belum tersedia" : `Mulai ${formatRupiah(featuredEvent.startingPrice)}`}</strong>
               </div>
-              <Link href={`/events/${featuredEvent.slug}#tickets`} scroll>
-                Pesan Tiket <Icon name="arrow-right" />
+              <Link
+                href={state === "ready" ? `/events/${featuredEvent.slug}#tickets` : `/events/${featuredEvent.slug}`}
+                scroll
+              >
+                {state === "ready" ? "Pesan Tiket" : "Lihat detail"} <Icon name="arrow-right" />
               </Link>
             </div>
           </section>
         )}
 
+        {state === "error" && (
+          <div className={styles.catalogNotice} role="alert">
+            <p>{error}</p>
+            <button
+              onClick={() => {
+                setState("loading");
+                setError("");
+                setRetryAttempt((attempt) => attempt + 1);
+              }}
+              type="button"
+            >
+              Coba lagi
+            </button>
+          </div>
+        )}
+        {searchError && state === "ready" && (
+          <p className={styles.searchNotice} role="status">{searchError}</p>
+        )}
+
         <section aria-labelledby="events-title" className={styles.eventSection} id="events">
           <div className={styles.sectionHeading}>
             <div>
-              <p className={styles.sectionEyebrow}>PILIHAN STAGEPASS</p>
+              <p className={styles.sectionEyebrow}>KALENDER PERTUNJUKAN</p>
               <h2 id="events-title">Temukan acara untukmu</h2>
             </div>
-            <span>{visibleEvents.length} jadwal tersedia</span>
+            <span>
+              {state === "loading" ? "Memuat jadwal..." :
+                state === "error" ? `${visibleEvents.length} acara · salinan lokal` :
+                  isSearching ? "Mencari acara..." : `${visibleEvents.length} jadwal tersedia`}
+            </span>
           </div>
           {state === "loading" || isSearching ? (
             <p className={styles.searchStatus} role="status">Memuat acara...</p>
-          ) : state === "error" ? (
+          ) : state === "error" && events.length === 0 ? (
             <div className={styles.emptyState}><h3>Daftar acara tidak tersedia</h3><p>{error}</p></div>
           ) : visibleEvents.length > 0 ? (
             <div className={styles.eventGrid}>
               {visibleEvents.map((event) => (
-                <EventCard concert={event} href={`/events/${event.slug}`} key={event.slug} />
+                <EventCard
+                  bookingAvailable={state === "ready"}
+                  concert={event}
+                  href={`/events/${event.slug}`}
+                  key={event.slug}
+                />
               ))}
             </div>
           ) : (
@@ -361,6 +486,8 @@ export function ExploreCatalog({
               <button
                 onClick={() => {
                   setQuery("");
+                  setSearchResultsState(null);
+                  setSearchError("");
                   setCity("Semua kota");
                   setCategory("Semua");
                   setStartDate("");
@@ -369,6 +496,7 @@ export function ExploreCatalog({
                   setMaximumPrice("");
                   setAvailability("Semua status");
                   setSort("date");
+                  router.replace("/explore");
                 }}
                 type="button"
               >

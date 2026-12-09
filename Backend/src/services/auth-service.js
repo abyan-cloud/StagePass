@@ -3,6 +3,7 @@ import { pool } from "../config/database.js";
 import { withTransaction } from "../config/transaction.js";
 import { HttpError } from "../utils/http-error.js";
 import { createOpaqueToken } from "../utils/crypto.js";
+import { clearAuthRateLimit } from "./auth-rate-limit-service.js";
 import { createSession } from "./session-service.js";
 
 const bcryptRounds = 12;
@@ -65,6 +66,7 @@ export async function loginWithPassword({ email, password }) {
     throw new HttpError(401, "Email or password is incorrect", "INVALID_CREDENTIALS");
   }
 
+  await clearAuthRateLimit("email", email);
   const token = await createSession(user.id);
   return { user: publicUser(user), token };
 }

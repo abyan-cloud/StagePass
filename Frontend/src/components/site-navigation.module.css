@@ -26,7 +26,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  color: #271d19;
+  color: var(--ink);
   font-size: 13px;
   font-weight: 800;
   letter-spacing: -0.045em;
@@ -39,8 +39,8 @@
   flex: 0 0 auto;
   place-items: center;
   border-radius: 7px;
-  background: #b9410a;
-  color: #fffaf7;
+  background: var(--rose);
+  color: var(--ink);
 }
 
 .brandMark svg {
@@ -51,7 +51,7 @@
 
 .brandDot {
   margin-left: 3px;
-  color: #fb6937;
+  color: var(--coral);
 }
 
 .desktopLinks {
@@ -65,7 +65,7 @@
 .desktopLinks a {
   padding: 8px 13px;
   border-radius: 999px;
-  color: #6d605b;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 600;
   white-space: nowrap;
@@ -74,8 +74,8 @@
 
 .desktopLinks a:hover,
 .desktopLinks .currentLink {
-  background: #b9410a;
-  color: white;
+  background: var(--blush);
+  color: var(--ink);
 }
 
 .desktopActions,
@@ -92,15 +92,15 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  border: 1px solid #eee6e0;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  color: #8d7e76;
+  color: var(--muted);
 }
 
 .compactSearch svg {
   width: 12px;
   height: 12px;
-  color: #b9410a;
+  color: var(--coral);
 }
 
 .compactSearch span {
@@ -114,8 +114,8 @@
   margin-left: auto;
   padding: 2px 4px;
   border-radius: 4px;
-  background: #f4efeb;
-  color: #83756f;
+  background: var(--blush);
+  color: var(--muted);
   font-size: 7px;
   white-space: nowrap;
 }
@@ -130,7 +130,7 @@
   place-items: center;
   border: 0;
   background: transparent;
-  color: #493a34;
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -139,15 +139,16 @@
   height: 15px;
 }
 
-.iconButton i,
-.mobileIcon i {
+.iconButton::after,
+.mobileIcon::after {
   position: absolute;
   top: 2px;
   right: 3px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fb6535;
+  background: var(--coral);
+  content: "";
 }
 
 .avatar {
@@ -157,8 +158,8 @@
   place-items: center;
   border: 2px solid white;
   border-radius: 50%;
-  background: linear-gradient(145deg, #f8c992, #9c6846);
-  color: white;
+  background: var(--rose);
+  color: var(--ink);
 }
 
 .avatar svg {
@@ -188,13 +189,13 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 22px;
-    border-bottom: 1px solid rgba(236, 221, 212, 0.5);
-    background: rgba(255, 249, 246, 0.97);
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 249, 245, 0.97);
   }
 
   .mobileBrand {
     gap: 8px;
-    color: #211b19;
+    color: var(--ink);
     font-size: 17px;
     letter-spacing: -0.055em;
   }
@@ -202,7 +203,7 @@
   .mobileBrand .brandMark {
     width: 25px;
     height: 25px;
-    background: #f76635;
+    background: var(--rose);
   }
 
   .mobileBrand .brandMark svg {
@@ -231,8 +232,8 @@
     height: 32px;
     place-items: center;
     border-radius: 50%;
-    background: #b9410a;
-    color: white;
+    background: var(--blush);
+    color: var(--ink);
   }
 
   .mobileProfile svg {
@@ -246,7 +247,7 @@
     z-index: 40;
     display: grid;
     min-height: 62px;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: center;
     padding: 4px 5px;
     border: 1px solid rgba(248, 238, 232, 0.95);
@@ -263,7 +264,7 @@
     align-items: center;
     justify-content: center;
     gap: 3px;
-    color: #584942;
+    color: var(--muted);
     font-size: 8px;
     font-weight: 700;
     letter-spacing: 0.035em;
@@ -277,7 +278,255 @@
   }
 
   .mobileNav .mobileNavCurrent {
-    color: #b9410a;
+    background: var(--blush);
+    color: var(--burnt);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktopLinks a {
+    transition: none;
+  }
+}
+
+.header {
+  top: 12px;
+  width: min(1120px, calc(100% - 48px));
+  margin: 12px auto 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.desktopBar {
+  display: grid;
+  width: 100%;
+  min-height: 72px;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: clamp(16px, 2vw, 30px);
+  margin: 0 auto;
+  padding: 0 clamp(24px, 4vw, 60px);
+  border: 1px solid rgba(238, 224, 215, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 7px 24px rgba(83, 49, 33, 0.07);
+  backdrop-filter: blur(16px);
+}
+
+.desktopBrand {
+  gap: 10px;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.055em;
+}
+
+.brandMark {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+}
+
+.brandMark svg {
+  width: 19px;
+  height: 19px;
+}
+
+.desktopLinks {
+  gap: clamp(12px, 1.8vw, 26px);
+}
+
+.desktopLinks a {
+  position: relative;
+  padding: 12px 0;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.desktopLinks a:hover,
+.desktopLinks .currentLink {
+  background: transparent;
+  color: var(--ink);
+}
+
+.desktopLinks .currentLink::after {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  height: 2px;
+  background: var(--coral);
+  content: "";
+}
+
+.desktopActions {
+  gap: 10px;
+}
+
+.iconButton,
+.avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.iconButton {
+  border: 1px solid transparent;
+}
+
+.iconButton:hover {
+  background: var(--blush);
+}
+
+.iconButton svg {
+  width: 19px;
+  height: 19px;
+}
+
+.iconButton::after,
+.mobileIcon::after {
+  display: none;
+}
+
+.avatar {
+  border: 0;
+  background: var(--blush);
+}
+
+.avatar svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 1080px) and (min-width: 901px) {
+  .desktopBar {
+    gap: 16px;
+    padding: 0 22px;
+  }
+
+  .desktopBrand {
+    font-size: 19px;
+  }
+
+  .desktopLinks {
+    gap: 13px;
+  }
+
+  .desktopLinks a {
+    font-size: 13px;
+  }
+
+  .desktopActions {
+    gap: 7px;
+  }
+}
+
+@media (max-width: 900px) {
+  .header {
+    top: 0;
+    width: 100%;
+    margin: 0;
+    border-bottom: 1px solid var(--line);
+    background: rgba(255, 249, 245, 0.97);
+    box-shadow: 0 2px 9px rgba(48, 39, 43, 0.035);
+    backdrop-filter: blur(12px);
+  }
+
+  .desktopBar {
+    display: none;
+  }
+
+  .mobileBar {
+    display: flex;
+    min-height: 68px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 clamp(16px, 5vw, 24px);
+    border-bottom: 0;
+    background: transparent;
+  }
+
+  .mobileBrand {
+    gap: 9px;
+    font-size: 18px;
+    letter-spacing: -0.05em;
+  }
+
+  .mobileBrand .brandMark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobileBrand .brandMark svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .mobileActions {
+    gap: 8px;
+  }
+
+  .mobileIcon,
+  .mobileProfile,
+  .mobileActions :global(.mobileToggle) {
+    width: 40px;
+    height: 40px;
+  }
+
+  .mobileIcon,
+  .mobileProfile {
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+  }
+
+  .mobileIcon svg,
+  .mobileProfile svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mobileProfile {
+    border-radius: 50%;
+    background: var(--blush);
+  }
+
+  .mobileNav {
+    position: fixed;
+    inset: auto 10px calc(8px + env(safe-area-inset-bottom));
+    display: grid;
+    min-height: 70px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    padding: 6px 8px;
+    border: 1px solid rgba(48, 39, 43, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 249, 245, 0.97);
+    box-shadow: 0 10px 28px rgba(48, 39, 43, 0.14);
+    backdrop-filter: blur(16px);
+  }
+
+  .mobileNav a {
+    min-height: 56px;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 9px;
+    border-radius: 999px;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  .mobileNav svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .mobileNav .mobileNavCurrent {
+    color: var(--burnt);
   }
 }
 

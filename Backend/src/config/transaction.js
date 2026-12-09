@@ -1,8 +1,8 @@
 import { pool } from "./database.js";
 import { logger } from "../utils/logger.js";
 
-export async function withTransaction(work) {
-  const connection = await pool.getConnection();
+export async function withTransaction(work, connectionPool = pool) {
+  const connection = await connectionPool.getConnection();
   let transactionStarted = false;
 
   try {

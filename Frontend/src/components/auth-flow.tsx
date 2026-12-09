@@ -46,7 +46,7 @@ const authCopy: Record<AuthMode, { eyebrow: string; title: string; copy: string;
   "forgot-password": {
     eyebrow: "BANTUAN AKUN",
     title: "Atur ulang kata sandi.",
-    copy: "Pemulihan kata sandi belum tersedia. Silakan hubungi tim StagePass untuk bantuan.",
+    copy: "Pemulihan kata sandi belum tersedia pada sistem StagePass.",
     button: "Kirim petunjuk",
   },
 };
@@ -256,18 +256,18 @@ export function AuthFlow({ mode }: { mode: AuthMode }) {
             <div className={styles.secureNote}><Icon name="shield" /> Akun dan tiketmu layak terlindungi.</div>
           </div>
 
-          <aside aria-label="Keuntungan akun StagePass" className={styles.visualPanel}>
+          <aside aria-label="Fitur StagePass" className={styles.visualPanel}>
             <div className={styles.visualOrbits}><i /><i /><i /></div>
             <div className={styles.visualTopline}><span>STAGEPASS MEMBER</span><Icon name="ticket" /></div>
             <div className={styles.visualCopy}>
               <p>SEMUA PANGGUNG, SATU AKUN</p>
               <h2>Musik lebih dekat. Momen lebih berarti.</h2>
-              <span>Temukan acara, simpan tiket, dan nikmati setiap pertunjukan bersama StagePass.</span>
+              <span>Jelajahi acara, lihat detail pertunjukan, dan pilih tiket yang tersedia.</span>
             </div>
             <div className={styles.visualPerks}>
-              <span><Icon name="ticket" /> Tiket digital dalam satu tempat</span>
-              <span><Icon name="bell" /> Info presale pilihanmu</span>
-              <span><Icon name="shield" /> Pembelian terverifikasi</span>
+              <span><Icon name="search" /> Cari acara berdasarkan kategori</span>
+              <span><Icon name="pin" /> Filter berdasarkan kota dan tanggal</span>
+              <span><Icon name="ticket" /> Lihat harga tiket dari katalog</span>
             </div>
           </aside>
         </section>

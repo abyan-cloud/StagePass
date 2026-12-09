@@ -1,4 +1,5 @@
-import type { Concert } from "@/components/event-card";
+import type { ApiEvent } from "@/lib/api";
+import type { Concert } from "@/types/events";
 
 export type TicketTier = {
   name: string;
@@ -197,10 +198,108 @@ export const events: StagePassEvent[] = [
   },
 ];
 
+const monthNumbers: Record<string, string> = {
+  januari: "01",
+  februari: "02",
+  maret: "03",
+  april: "04",
+  mei: "05",
+  juni: "06",
+  juli: "07",
+  agustus: "08",
+  september: "09",
+  oktober: "10",
+  november: "11",
+  desember: "12",
+};
+
+function localEventDateTime(
+  year: string,
+  month: string,
+  day: string,
+  time: string,
+) {
+  const monthNumber = monthNumbers[month.toLocaleLowerCase("id-ID")];
+  const timeMatch = time.match(/(\d{1,2})[.:](\d{2})/);
+  if (!monthNumber || !timeMatch) {
+    return null;
+  }
+
+  return `${year}-${monthNumber}-${day.padStart(2, "0")}T${timeMatch[1].padStart(2, "0")}:${timeMatch[2]}:00+07:00`;
+}
+
+export function getBundledEvents(): ApiEvent[] {
+  return events.flatMap((event) => {
+    const dateMatch = event.dateLong.match(
+      /(\d{1,2})(?:\s*[–—-]\s*(\d{1,2}))?\s+([A-Za-z]+)\s+(\d{4})$/,
+    );
+    if (!dateMatch) {
+      return [];
+    }
+
+    const [, firstDay, lastDay, month, year] = dateMatch;
+    const startsAt = localEventDateTime(year, month, firstDay, event.time);
+    const endsAt = localEventDateTime(year, month, lastDay ?? firstDay, "23.59");
+    if (!startsAt || !endsAt) {
+      return [];
+    }
+
+    return [{
+      id: event.slug,
+      slug: event.slug,
+      title: event.title,
+      description: event.description,
+      category: event.category,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      venue: event.venue,
+      city: event.city,
+      address: event.address,
+      starting_price: event.startingPrice,
+    }];
+  });
+}
+
 export function formatRupiah(value: number) {
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+export type EventArtworkTheme = "festival" | "jazz" | "folk" | "electronic" | "rock" | "rose";
+
+export function getEventArtworkTheme(category: string): EventArtworkTheme {
+  const normalized = category.toLocaleLowerCase("id-ID");
+  if (normalized.includes("festival")) return "festival";
+  if (normalized.includes("jazz")) return "jazz";
+  if (normalized.includes("folk") || normalized.includes("indie")) return "folk";
+  if (normalized.includes("electronic") || normalized.includes("elektronik")) return "electronic";
+  if (normalized.includes("rock") || normalized.includes("alternative")) return "rock";
+  return "rose";
+}
+
+export function getEventArtworkImage(category: string, title = "") {
+  const normalized = `${category} ${title}`.toLocaleLowerCase("id-ID");
+
+  if (normalized.includes("jazz")) return "/stagepass-jazz-sax.webp";
+  if (normalized.includes("electronic") || normalized.includes("elektronik")) {
+    return "/stagepass-dj-console.webp";
+  }
+  if (normalized.includes("r&b") || normalized.includes("soul")) {
+    return "/stagepass-soul-crowd.webp";
+  }
+  if (normalized.includes("laras bumi") || normalized.includes("folk festival")) {
+    return "/stagepass-folk-performance.webp";
+  }
+  if (normalized.includes("ruang sore") || normalized.includes("folk")) {
+    return "/stagepass-acoustic-stage.webp";
+  }
+  if (normalized.includes("alternative") || normalized.includes("indie")) {
+    return "/stagepass-indie-band.webp";
+  }
+  if (normalized.includes("rock")) return "/stagepass-night-crowd.webp";
+  if (normalized.includes("festival")) return "/stagepass-festival-crowd.webp";
+  return "/stagepass-festival-crowd.webp";
 }
